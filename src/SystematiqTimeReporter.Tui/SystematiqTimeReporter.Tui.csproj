@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>time-reporter</AssemblyName>
+    <RootNamespace>SystematiqTimeReporter</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Version: höj minor per feature-våg. HelpText och version-flaggan läser denna. -->
+    <Version>1.2.0</Version>
+    <AssemblyVersion>1.2.0.0</AssemblyVersion>
+    <FileVersion>1.2.0.0</FileVersion>
+    <!-- App-ikon för exe:n -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- App-ikonen och resurser hamnar bredvid exe; logg/ och raport/ skapas i körkatalogen -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- TUI med mus- och skrollstöd, fil-öppna-dialog, listvyer -->
+    <PackageReference Include="Terminal.Gui" Version="1.17.1" />
+    <!-- Behövs för att läsa Windows-1252-kodade CSV-filer (Excel-export) -->
+    <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="settings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

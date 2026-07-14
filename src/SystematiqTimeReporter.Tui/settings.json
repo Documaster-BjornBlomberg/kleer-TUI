@@ -1,0 +1,34 @@
+{
+  "jira": {
+    "enabled": true,
+    "baseUrl": "https://your-domain.atlassian.net",
+    "username": "",
+    "updateMode": "customField",
+    "addMode": true,
+    "updateTimeField": false,
+    "customFieldId": "customfield_10057",
+    "timeEstimateField": "customfield_10049",
+    "projectKey": "CA",
+    "issueType": "Task",
+    "addCommentFromCsv": true
+  },
+  "csv": {
+    "separator": ";",
+    "columnMapping": {
+      "date": "Date",
+      "customerId": "Company",
+      "projectId": "Prodjekt",
+      "activityId": "Aktivity",
+      "hours": "Time (h)",
+      "jiraTicket": "Jira",
+      "description": "Titel",
+      "jiraComment": "Coment"
+    }
+  },
+  "paths": {
+    "reportDir": "raport",
+    "logDir": "logg"
+  },
+  "credentialTarget": "SystematiqTimeReporter:Jira",
+  "defaultCsvFile": ""
+}

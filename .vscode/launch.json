@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "TUI (interaktivt)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/src/SystematiqTimeReporter.Tui/bin/Debug/net8.0/time-reporter.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/SystematiqTimeReporter.Tui/bin/Debug/net8.0",
+      "console": "externalTerminal",
+      "stopAtEntry": false
+    },
+    {
+      "name": "CLI dry-run (exempelfil, idag)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/src/SystematiqTimeReporter.Tui/bin/Debug/net8.0/time-reporter.dll",
+      "args": [
+        "--file=${workspaceFolder}/Exempel/sample-timesheet.csv",
+        "--month=2026-01",
+        "--list"
+      ],
+      "cwd": "${workspaceFolder}/src/SystematiqTimeReporter.Tui/bin/Debug/net8.0",
+      "console": "integratedTerminal",
+      "stopAtEntry": false
+    }
+  ]
+}

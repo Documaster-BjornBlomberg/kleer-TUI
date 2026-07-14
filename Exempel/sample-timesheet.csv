@@ -1,0 +1,5 @@
+Date;Company;Prodjekt;Aktivity;Time (h);Jira;Titel;Coment;Företag;Prodjekt;Aktivitet
+2026-01-07;100;200;300;2;DEMO-1;Sample task;Worked on the sample feature;Acme AB;Development;Software Engineering
+2026-01-07;100;200;301;1,5;DEMO-2;Bugfix;Fixed a sample bug;Acme AB;Development;Support
+2026-01-08;110;210;302;3;;Internal admin;Weekly maintenance and email;Globex AB;Internal;Administration
+2026-01-08;110;210;303;0,5;DEMO-3;Planning meeting;Sprint planning;Globex AB;Internal;Meeting

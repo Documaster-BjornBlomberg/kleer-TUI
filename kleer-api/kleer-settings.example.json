@@ -1,0 +1,16 @@
+{
+  "_kommentar": "Kopiera denna fil till 'kleer-settings.json' (gitignore:ad) och fyll i dina riktiga standardvärden. Kör 'python kleer_reporter.py projects --activities' för att hitta rätt id:n.",
+  "baseUrl": "https://my.kleer.se",
+  "defaultProject": {
+    "id": 0,
+    "name": "",
+    "number": "",
+    "clientName": ""
+  },
+  "defaultActivity": {
+    "id": "",
+    "name": "",
+    "billable": true
+  },
+  "cookieFile": "kleer-cookie.txt"
+}

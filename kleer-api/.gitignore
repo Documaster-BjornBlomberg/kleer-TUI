@@ -1,0 +1,14 @@
+# Hemligheter — committa ALDRIG dessa
+kleer-cookie.txt
+kleer-credentials.json
+
+# Genererat vid körning
+logg/
+raport/
+
+# HAR-loggar kan innehålla känsliga data
+logs-/
+
+# Python
+__pycache__/
+*.pyc

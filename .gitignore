@@ -1,0 +1,51 @@
+# ---------------------------------------------------------------------------
+#  Build-utdata
+# ---------------------------------------------------------------------------
+bin/
+obj/
+build/
+dist/
+.vs/
+*.user
+
+# ---------------------------------------------------------------------------
+#  Hemligheter — committa ALDRIG dessa
+# ---------------------------------------------------------------------------
+secrets.json
+**/secrets.json
+kleer-cookie.txt
+**/kleer-cookie.txt
+kleer-credentials.json
+**/kleer-credentials.json
+
+# Runtime-genererade konfigurationer (kan innehålla riktiga kund-/projektuppgifter).
+# Exempel-varianterna (*.example.json) checkas in i stället.
+kleer-settings.json
+**/kleer-settings.json
+kleer-picker.json
+**/kleer-picker.json
+
+# ---------------------------------------------------------------------------
+#  Körningsartefakter (skapas bredvid exe / vid körning) — riktig tidsdata
+# ---------------------------------------------------------------------------
+logg/
+raport/
+**/logg/
+**/raport/
+logs-/
+**/logs-/
+*.har
+
+# ---------------------------------------------------------------------------
+#  Riktig tidsrapporterings-data i Exempel/ (personlig).
+#  Endast det anonyma exemplet checkas in.
+# ---------------------------------------------------------------------------
+Exempel/*
+!Exempel/sample-timesheet.csv
+
+# ---------------------------------------------------------------------------
+#  Arkiv / Python-cache
+# ---------------------------------------------------------------------------
+*.zip
+__pycache__/
+*.pyc
