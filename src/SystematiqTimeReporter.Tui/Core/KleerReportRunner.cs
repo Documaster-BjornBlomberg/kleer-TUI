@@ -69,6 +69,10 @@ public class KleerReportRunner
     /// </summary>
     public static string BuildComment(TimeEntry e, KleerSettings cfg)
     {
+        // Egen mall vinner om satt; annars standardformatet nedan (oförändrat beteende).
+        if (CommentTemplate.IsSet(cfg.CommentTemplate))
+            return CommentTemplate.Render(cfg.CommentTemplate, e, e.AssociatedTicket);
+
         var title = (e.Description ?? "").Trim();
         var comment = (e.JiraComment ?? "").Trim();
 

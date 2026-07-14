@@ -85,10 +85,13 @@ public class ReportRunner
             }
 
             var seconds = (int)Math.Round(e.Hours * 3600);
-            var comment = !string.IsNullOrWhiteSpace(e.JiraComment) ? e.JiraComment : e.Description;
 
             foreach (var ticket in tickets)
             {
+                var comment = CommentTemplate.IsSet(_cfg.CommentTemplate)
+                    ? CommentTemplate.Render(_cfg.CommentTemplate, e, ticket)
+                    : (!string.IsNullOrWhiteSpace(e.JiraComment) ? e.JiraComment : e.Description);
+
                 var result = new ReportResult
                 {
                     Date = e.Date,

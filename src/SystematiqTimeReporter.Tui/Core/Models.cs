@@ -136,6 +136,13 @@ public class JiraSettings
     [JsonPropertyName("addCommentFromCsv")]
     public bool AddCommentFromCsv { get; set; } = true;
 
+    /// <summary>
+    /// Egen mall för Jira-kommentaren. TOM = standard (CSV-kommentaren, annars titeln).
+    /// Platshållare: {titel} {kommentar} {jira} {företag} {projekt} {aktivitet} {datum} {timmar}. \n = radbrytning.
+    /// </summary>
+    [JsonPropertyName("commentTemplate")]
+    public string CommentTemplate { get; set; } = "";
+
     /// <summary>Förvalt projekt i "Skapa Jira-ärende"-dialogen.</summary>
     [JsonPropertyName("defaultCreateProjectKey")]
     public string DefaultCreateProjectKey { get; set; } = "CIP";
@@ -182,6 +189,14 @@ public class KleerSettings
     /// <summary>Ta även med Jira-ärendet i den formaterade Kleer-kommentaren.</summary>
     [JsonPropertyName("includeJiraTicketInComment")]
     public bool IncludeJiraTicketInComment { get; set; } = true;
+
+    /// <summary>
+    /// Egen mall för Kleer-kommentaren. TOM = standard (flerradig: Titel - Kommentar, JIRA, Företag,
+    /// Prodjekt, Aktivitet enligt flaggorna ovan). Platshållare: {titel} {kommentar} {jira} {företag}
+    /// {projekt} {aktivitet} {datum} {timmar}. \n = radbrytning.
+    /// </summary>
+    [JsonPropertyName("commentTemplate")]
+    public string CommentTemplate { get; set; } = "";
 
     /// <summary>Mappning Jira-ärende (versaler) → Kleer-projekt + aktivitet. Sätts via TUI:t.</summary>
     [JsonPropertyName("ticketMappings")]

@@ -696,7 +696,7 @@ public static class TuiApp
             _monthBar.Fraction = 0f;
             return;
         }
-        _flexLabel.Text = $"Flex i år: {Flex(o.YearFlex)}   vecka: {Flex(o.WeekFlex)}   komptid: {(string.IsNullOrEmpty(o.TotalFlex) ? "—" : o.TotalFlex)}";
+        _flexLabel.Text = $"Flex i år: {Flex(o.YearFlex)}   månad: {Flex(o.MonthFlex)}   vecka: {Flex(o.WeekFlex)}   komptid: {(string.IsNullOrEmpty(o.TotalFlex) ? "—" : o.TotalFlex)}";
         _monthMeterLabel.Text = $"Månad: {Hm(o.MonthReportedFull)} / {Hm(o.MonthExpectedFull)} h";
         _monthBar.Fraction = o.MonthExpectedFull > 0
             ? (float)Math.Min(1.0, o.MonthReportedFull / o.MonthExpectedFull)
@@ -1363,6 +1363,10 @@ public static class TuiApp
         var projKey = AddText("projectKey", _settings.Jira.ProjectKey);
         var issueType = AddText("issueType", _settings.Jira.IssueType);
         var addComment = AddCheck("addCommentFromCsv", _settings.Jira.AddCommentFromCsv);
+        var jiraCommentTpl = AddText("commentTemplate", _settings.Jira.CommentTemplate.Replace("\n", "\\n"));
+        sv.Add(new Label("  tom = standard. Platsh.: {titel} {kommentar} {jira} {företag} {projekt} {aktivitet}. \\n = radbryt")
+            { X = 1, Y = y, Width = Dim.Fill(2) });
+        y += 1;
 
         Header("Kleer");
         var kleerEnabled = AddCheck("enabled (rapportera till Kleer)", _settings.Kleer.Enabled);
@@ -1370,6 +1374,10 @@ public static class TuiApp
         var kleerEmail = AddText("email", _settings.Kleer.Email);
         var kleerDetails = AddCheck("addCsvDetailsToComment (Företag/Projekt/Aktivitet)", _settings.Kleer.AddCsvDetailsToComment);
         var kleerJira = AddCheck("includeJiraTicketInComment", _settings.Kleer.IncludeJiraTicketInComment);
+        var kleerCommentTpl = AddText("commentTemplate", _settings.Kleer.CommentTemplate.Replace("\n", "\\n"));
+        sv.Add(new Label("  tom = standardformatet ovan. Samma platshållare som Jira")
+            { X = 1, Y = y, Width = Dim.Fill(2) });
+        y += 1;
         var kleerCredTarget = AddText("credentialTarget", _settings.Kleer.CredentialTarget);
         var kleerCookieFile = AddText("cookieFile", _settings.Kleer.CookieFile);
 
@@ -1407,11 +1415,13 @@ public static class TuiApp
             _settings.Jira.ProjectKey = T(projKey);
             _settings.Jira.IssueType = T(issueType);
             _settings.Jira.AddCommentFromCsv = addComment.Checked;
+            _settings.Jira.CommentTemplate = T(jiraCommentTpl).Replace("\\n", "\n");
             _settings.Kleer.Enabled = kleerEnabled.Checked;
             _settings.Kleer.BaseUrl = string.IsNullOrEmpty(T(kleerBaseUrl)) ? "https://my.kleer.se" : T(kleerBaseUrl);
             _settings.Kleer.Email = T(kleerEmail);
             _settings.Kleer.AddCsvDetailsToComment = kleerDetails.Checked;
             _settings.Kleer.IncludeJiraTicketInComment = kleerJira.Checked;
+            _settings.Kleer.CommentTemplate = T(kleerCommentTpl).Replace("\\n", "\n");
             _settings.Kleer.CredentialTarget = string.IsNullOrEmpty(T(kleerCredTarget)) ? "SystematiqTimeReporter:Kleer" : T(kleerCredTarget);
             _settings.Kleer.CookieFile = string.IsNullOrEmpty(T(kleerCookieFile)) ? "kleer-cookie.txt" : T(kleerCookieFile);
             _settings.Csv.Separator = string.IsNullOrEmpty(T(sep)) ? ";" : T(sep);

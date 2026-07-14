@@ -15,7 +15,8 @@ Saknas filen vid start skapas den automatiskt med standardvärden.
     "addMode": true,
     "customFieldId": "customfield_10057",
     "projectKey": "CA",
-    "issueType": "Task"
+    "issueType": "Task",
+    "commentTemplate": ""
   },
   "kleer": {
     "enabled": true,
@@ -23,6 +24,7 @@ Saknas filen vid start skapas den automatiskt med standardvärden.
     "email": "",
     "addCsvDetailsToComment": true,
     "includeJiraTicketInComment": true,
+    "commentTemplate": "",
     "ticketMappings": {},
     "categoryMappings": {}
   },
@@ -34,6 +36,34 @@ Saknas filen vid start skapas den automatiskt med standardvärden.
 
 > Fyll i `jira.baseUrl` / `jira.username` och `kleer.email` med **dina egna** uppgifter.
 > De committade filerna i repot innehåller medvetet tomma platshållare.
+
+## Kommentarmallar (`commentTemplate`)
+
+Både `jira` och `kleer` har var sitt `commentTemplate`. **Tom sträng = standardformatet**
+(oförändrat beteende): Jira använder CSV-kommentaren (annars titeln), Kleer bygger den
+flerradiga kommentaren (Titel - Kommentar / JIRA / Företag / Prodjekt / Aktivitet).
+
+Sätt en egen mall för att styra texten själv – oberoende för Jira och Kleer. Platshållare:
+
+| Platshållare | Värde (CSV-kolumn) |
+|--------------|--------------------|
+| `{titel}` | Titel |
+| `{kommentar}` | Coment |
+| `{jira}` / `{ärende}` | Jira-ärendet |
+| `{företag}` / `{kund}` | Företag |
+| `{projekt}` | Prodjekt (läsbart) |
+| `{aktivitet}` | Aktivitet (läsbart) |
+| `{datum}` | Datum (YYYY-MM-DD) |
+| `{timmar}` | Timmar |
+
+`\n` ger radbrytning (så mallen går att skriva på en rad i inställningsdialogen).
+
+```json
+"jira":  { "commentTemplate": "{titel} ({jira})\n{kommentar}" },
+"kleer": { "commentTemplate": "Kund: {kund}\nUppgift: {titel} - {kommentar}\nÄrende: {ärende}" }
+```
+
+Sätts i **Arkiv ▸ Inställningar** (fältet `commentTemplate` under Jira resp. Kleer) eller direkt i `settings.json`.
 
 ## Hemligheter (lagras aldrig i settings.json eller i repot)
 
