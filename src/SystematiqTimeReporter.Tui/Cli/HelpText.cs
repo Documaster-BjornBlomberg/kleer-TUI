@@ -63,7 +63,7 @@ EXEMPEL
 
 OM
   Inställningar:  settings.json (bredvid programmet)
-  Token:         Windows Credential Manager  (target enligt settings.credentialTarget)
+  Token:         Windows Credential Manager / KDE Wallet på Linux  (target enligt settings.credentialTarget)
   Kvitton:       raport\<år>\<månad>\<dag>\report-*.csv
   Loggar:        logg\log-<datum>.txt
 """;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -7,13 +8,18 @@ namespace SystematiqTimeReporter.Core;
 /// <summary>
 /// Hanterar Jira-API-token (hemlighet). Prioritetsordning vid läsning:
 ///   1. Windows Credential Manager (target = settings.credentialTarget)
-///   2. secrets.json bredvid exe-filen  { "jiraApiToken": "..." }
-///   3. Miljövariabel JIRA_API_TOKEN
-/// Skrivning sker i första hand till Windows Credential Manager; om det inte går
-/// (icke-Windows eller fel) skrivs token till secrets.json som fallback.
+///   2. KDE Wallet på Linux (kwallet-query; nyckel = target, mapp = "SystematiqTimeReporter")
+///   3. secrets.json bredvid exe-filen  { "jiraApiToken": "..." }
+///   4. Miljövariabel JIRA_API_TOKEN
+/// Skrivning sker i första hand till OS-nyckelvalvet (Windows Credential Manager på
+/// Windows, KDE Wallet på Linux). Går det inte (valv saknas/fel eller ingen
+/// skrivbords-session) skrivs token till secrets.json som fallback.
 /// </summary>
 public class CredentialStore
 {
+    /// <summary>Mapp i KDE Wallet där appens hemligheter samlas.</summary>
+    private const string WalletFolder = "SystematiqTimeReporter";
+
     private readonly string _target;
     private readonly string _secretsPath;
     private readonly string _secretsKey;
@@ -37,12 +43,15 @@ public class CredentialStore
         _secretsPath = Path.Combine(AppPaths.BaseDir, "secrets.json");
     }
 
-    public enum Source { None, CredentialManager, SecretsFile, Environment }
+    public enum Source { None, CredentialManager, KWallet, SecretsFile, Environment }
 
     public (string? token, Source source) GetToken()
     {
         if (OperatingSystem.IsWindows() && WinCred.TryRead(_target, out var winToken) && !string.IsNullOrEmpty(winToken))
             return (winToken, Source.CredentialManager);
+
+        if (OperatingSystem.IsLinux() && KdeWallet.TryRead(WalletFolder, _target, out var kwToken) && !string.IsNullOrEmpty(kwToken))
+            return (kwToken, Source.KWallet);
 
         if (File.Exists(_secretsPath))
         {
@@ -69,6 +78,11 @@ public class CredentialStore
     {
         if (OperatingSystem.IsWindows() && WinCred.TryWrite(_target, username, token))
             return Source.CredentialManager;
+
+        // Linux: KDE Wallet. Endast token lagras här; användarnamnet ligger kvar i
+        // settings.json (jira.username / kleer.email), precis som på Windows.
+        if (OperatingSystem.IsLinux() && KdeWallet.TryWrite(WalletFolder, _target, token))
+            return Source.KWallet;
 
         // Fallback: secrets.json (läggs i .gitignore). Bevara övriga nycklar i filen.
         var payload = new Dictionary<string, string>();
@@ -171,6 +185,85 @@ internal static class WinCred
             Marshal.FreeHGlobal(blobPtr);
             Marshal.FreeCoTaskMem(targetPtr);
             Marshal.FreeCoTaskMem(userPtr);
+        }
+    }
+}
+
+/// <summary>
+/// Tunn wrapper mot KDE Wallet via CLI-verktyget <c>kwallet-query</c> (paketet
+/// <c>kwallet</c>). Kräver en aktiv KDE/Plasma-session (D-Bus). Saknas verktyget
+/// eller sessionen returnerar metoderna false så att anroparen faller tillbaka
+/// till secrets.json. Valvnamnet kan sättas via miljövariabeln
+/// <c>KWALLET_NAME</c> (standard: <c>kdewallet</c>, Plasmas standardvalv).
+/// </summary>
+internal static class KdeWallet
+{
+    private static string WalletName =>
+        Environment.GetEnvironmentVariable("KWALLET_NAME") is { Length: > 0 } n ? n : "kdewallet";
+
+    public static bool TryRead(string folder, string key, out string? value)
+    {
+        value = null;
+        try
+        {
+            var psi = new ProcessStartInfo("kwallet-query")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("--read-password");
+            psi.ArgumentList.Add(key);
+            psi.ArgumentList.Add("--folder");
+            psi.ArgumentList.Add(folder);
+            psi.ArgumentList.Add(WalletName);
+
+            using var p = Process.Start(psi);
+            if (p is null) return false;
+            var output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            if (p.ExitCode != 0) return false;
+
+            // kwallet-query avslutar utskriften med radbrytning; saknad post => tom rad.
+            var trimmed = output.TrimEnd('\r', '\n');
+            if (string.IsNullOrEmpty(trimmed)) return false;
+            value = trimmed;
+            return true;
+        }
+        catch
+        {
+            return false; // kwallet-query saknas eller ingen D-Bus-session
+        }
+    }
+
+    public static bool TryWrite(string folder, string key, string value)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("kwallet-query")
+            {
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("--write-password");
+            psi.ArgumentList.Add(key);
+            psi.ArgumentList.Add("--folder");
+            psi.ArgumentList.Add(folder);
+            psi.ArgumentList.Add(WalletName);
+
+            using var p = Process.Start(psi);
+            if (p is null) return false;
+            // kwallet-query läser hemligheten från stdin (ingen trunkering, inget klartext-argv).
+            p.StandardInput.Write(value);
+            p.StandardInput.Close();
+            p.WaitForExit();
+            return p.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
         }
     }
 }

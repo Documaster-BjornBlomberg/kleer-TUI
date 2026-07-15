@@ -12,8 +12,9 @@
     <Version>1.2.0</Version>
     <AssemblyVersion>1.2.0.0</AssemblyVersion>
     <FileVersion>1.2.0.0</FileVersion>
-    <!-- App-ikon för exe:n -->
-    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- App-ikon för exe:n. Endast relevant för Windows-apphost; villkoras på
+         win-RID så att Linux-/mac-bygget inte bryr sig om .ico-filen. -->
+    <ApplicationIcon Condition="$(RuntimeIdentifier.StartsWith('win'))">app.ico</ApplicationIcon>
     <!-- App-ikonen och resurser hamnar bredvid exe; logg/ och raport/ skapas i körkatalogen -->
   </PropertyGroup>
 

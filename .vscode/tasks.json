@@ -59,6 +59,51 @@
       "group": "build"
     },
     {
+      "label": "publish linux-x64 (mapp: build-linux/)",
+      "detail": "Framework-beroende Linux-binär (kräver .NET 8-runtime installerad)",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "${workspaceFolder}/src/SystematiqTimeReporter.Tui/SystematiqTimeReporter.Tui.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-x64",
+        "--self-contained",
+        "false",
+        "-o",
+        "${workspaceFolder}/build-linux"
+      ],
+      "problemMatcher": "$msCompile",
+      "group": "build"
+    },
+    {
+      "label": "publish single-file linux-x64 (mapp: dist-linux/)",
+      "detail": "Self-contained: fristående time-reporter + settings.json i dist-linux/ (ingen runtime krävs)",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "${workspaceFolder}/src/SystematiqTimeReporter.Tui/SystematiqTimeReporter.Tui.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-x64",
+        "--self-contained",
+        "true",
+        "-p:PublishSingleFile=true",
+        "-p:IncludeNativeLibrariesForSelfExtract=true",
+        "-p:EnableCompressionInSingleFile=true",
+        "-p:DebugType=none",
+        "-p:DebugSymbols=false",
+        "-o",
+        "${workspaceFolder}/dist-linux"
+      ],
+      "problemMatcher": "$msCompile",
+      "group": "build"
+    },
+    {
       "label": "run TUI",
       "type": "process",
       "command": "dotnet",
