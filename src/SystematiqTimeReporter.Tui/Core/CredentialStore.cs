@@ -8,12 +8,15 @@ namespace SystematiqTimeReporter.Core;
 /// <summary>
 /// Hanterar Jira-API-token (hemlighet). Prioritetsordning vid läsning:
 ///   1. Windows Credential Manager (target = settings.credentialTarget)
-///   2. KDE Wallet på Linux (kwallet-query; nyckel = target, mapp = "SystematiqTimeReporter")
-///   3. secrets.json bredvid exe-filen  { "jiraApiToken": "..." }
-///   4. Miljövariabel JIRA_API_TOKEN
-/// Skrivning sker i första hand till OS-nyckelvalvet (Windows Credential Manager på
-/// Windows, KDE Wallet på Linux). Går det inte (valv saknas/fel eller ingen
-/// skrivbords-session) skrivs token till secrets.json som fallback.
+///   2. Secret Service på Linux (secret-tool; attribut service=SystematiqTimeReporter, key=target)
+///   3. KDE Wallet på Linux (kwallet-query; nyckel = target, mapp = "SystematiqTimeReporter")
+///   4. secrets.json bredvid exe-filen  { "jiraApiToken": "..." }
+///   5. Miljövariabel JIRA_API_TOKEN
+/// Skrivning sker i första hand till OS-nyckelvalvet. Varje valv-skrivning verifieras
+/// med en återläsning (kwallet-query kan rapportera OK utan att något sparats, t.ex.
+/// när både kwalletd5 och kwalletd6 kör). Går det inte skrivs token till secrets.json
+/// som fallback; vid lyckad valv-skrivning rensas i stället eventuella inaktuella
+/// token-kopior ur secrets.json så att de inte skuggar valvet.
 /// </summary>
 public class CredentialStore
 {
@@ -43,15 +46,21 @@ public class CredentialStore
         _secretsPath = Path.Combine(AppPaths.BaseDir, "secrets.json");
     }
 
-    public enum Source { None, CredentialManager, KWallet, SecretsFile, Environment }
+    public enum Source { None, CredentialManager, SecretService, KWallet, SecretsFile, Environment }
 
     public (string? token, Source source) GetToken()
     {
         if (OperatingSystem.IsWindows() && WinCred.TryRead(_target, out var winToken) && !string.IsNullOrEmpty(winToken))
             return (winToken, Source.CredentialManager);
 
-        if (OperatingSystem.IsLinux() && KdeWallet.TryRead(WalletFolder, _target, out var kwToken) && !string.IsNullOrEmpty(kwToken))
-            return (kwToken, Source.KWallet);
+        if (OperatingSystem.IsLinux())
+        {
+            if (SecretTool.TryRead(_target, out var stToken) && !string.IsNullOrEmpty(stToken))
+                return (stToken, Source.SecretService);
+
+            if (KdeWallet.TryRead(WalletFolder, _target, out var kwToken) && !string.IsNullOrEmpty(kwToken))
+                return (kwToken, Source.KWallet);
+        }
 
         if (File.Exists(_secretsPath))
         {
@@ -79,10 +88,24 @@ public class CredentialStore
         if (OperatingSystem.IsWindows() && WinCred.TryWrite(_target, username, token))
             return Source.CredentialManager;
 
-        // Linux: KDE Wallet. Endast token lagras här; användarnamnet ligger kvar i
+        // Linux: endast token lagras i valvet; användarnamnet ligger kvar i
         // settings.json (jira.username / kleer.email), precis som på Windows.
-        if (OperatingSystem.IsLinux() && KdeWallet.TryWrite(WalletFolder, _target, token))
-            return Source.KWallet;
+        if (OperatingSystem.IsLinux())
+        {
+            if (SecretTool.TryWrite(_target, token)
+                && SecretTool.TryRead(_target, out var st) && st == token)
+            {
+                ScrubSecretsFile();
+                return Source.SecretService;
+            }
+
+            if (KdeWallet.TryWrite(WalletFolder, _target, token)
+                && KdeWallet.TryRead(WalletFolder, _target, out var kw) && kw == token)
+            {
+                ScrubSecretsFile();
+                return Source.KWallet;
+            }
+        }
 
         // Fallback: secrets.json (läggs i .gitignore). Bevara övriga nycklar i filen.
         var payload = new Dictionary<string, string>();
@@ -103,6 +126,106 @@ public class CredentialStore
     }
 
     public bool HasToken() => GetToken().token is not null;
+
+    /// <summary>Tar bort token-nycklarna ur secrets.json så att en inaktuell kopia inte skuggar valvet.</summary>
+    private void ScrubSecretsFile()
+    {
+        if (!File.Exists(_secretsPath)) return;
+        try
+        {
+            var payload = new Dictionary<string, string>();
+            using (var doc = JsonDocument.Parse(File.ReadAllText(_secretsPath)))
+                foreach (var p in doc.RootElement.EnumerateObject())
+                    payload[p.Name] = p.Value.GetString() ?? "";
+
+            var removedToken = payload.Remove(_secretsKey);
+            var removedUser = payload.Remove(_secretsUserKey);
+            if (!removedToken && !removedUser) return;
+
+            if (payload.Count == 0) File.Delete(_secretsPath);
+            else File.WriteAllText(_secretsPath, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { /* bästa försök – valvet läses ändå före filen */ }
+    }
+}
+
+/// <summary>
+/// Tunn wrapper mot Secret Service-API:t (org.freedesktop.secrets) via CLI-verktyget
+/// <c>secret-tool</c> (paketet libsecret). Fungerar med KWallet 6, GNOME Keyring och
+/// KeePassXC. Hemligheten skickas via stdin (ingen trunkering, inget klartext-argv)
+/// och identifieras med attributen service=SystematiqTimeReporter, key=&lt;target&gt;.
+/// Saknas verktyget eller daemonen returnerar metoderna false så att anroparen
+/// faller vidare till nästa lagringsalternativ.
+/// </summary>
+internal static class SecretTool
+{
+    private const string Service = "SystematiqTimeReporter";
+
+    public static bool TryRead(string key, out string? value)
+    {
+        value = null;
+        try
+        {
+            var psi = new ProcessStartInfo("secret-tool")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("lookup");
+            psi.ArgumentList.Add("service");
+            psi.ArgumentList.Add(Service);
+            psi.ArgumentList.Add("key");
+            psi.ArgumentList.Add(key);
+
+            using var p = Process.Start(psi);
+            if (p is null) return false;
+            var output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            if (p.ExitCode != 0) return false;
+
+            var trimmed = output.TrimEnd('\r', '\n');
+            if (string.IsNullOrEmpty(trimmed)) return false;
+            value = trimmed;
+            return true;
+        }
+        catch
+        {
+            return false; // secret-tool saknas eller ingen Secret Service-daemon
+        }
+    }
+
+    public static bool TryWrite(string key, string value)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("secret-tool")
+            {
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("store");
+            psi.ArgumentList.Add("--label");
+            psi.ArgumentList.Add($"{Service}: {key}");
+            psi.ArgumentList.Add("service");
+            psi.ArgumentList.Add(Service);
+            psi.ArgumentList.Add("key");
+            psi.ArgumentList.Add(key);
+
+            using var p = Process.Start(psi);
+            if (p is null) return false;
+            p.StandardInput.Write(value);
+            p.StandardInput.Close();
+            p.WaitForExit();
+            return p.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }
 
 /// <summary>Tunn P/Invoke-wrapper mot advapi32 (Windows Credential Manager).</summary>

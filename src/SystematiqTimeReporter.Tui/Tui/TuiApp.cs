@@ -540,48 +540,73 @@ public static class TuiApp
 
     private static void TokenDialog()
     {
-        var dlg = new Dialog("Jira – token & användare", 64, 12);
+        var dlg = new Dialog("Jira – aktivera API-token", 68, 16);
         dlg.Add(new Label("Användare (e-post):") { X = 1, Y = 1 });
         var userField = new TextField(_settings.Jira.Username) { X = 1, Y = 2, Width = Dim.Fill(2) };
         dlg.Add(userField);
         dlg.Add(new Label("API-token (visas ej):") { X = 1, Y = 4 });
         var tokenField = new TextField("") { X = 1, Y = 5, Width = Dim.Fill(2), Secret = true };
         dlg.Add(tokenField);
-        dlg.Add(new Label("Lagras i Windows Credential Manager.") { X = 1, Y = 7 });
+        var lenLabel = new Label("Längd: 0 tecken") { X = 1, Y = 6, Width = Dim.Fill(2) };
+        dlg.Add(lenLabel);
+        tokenField.TextChanged += _ =>
+            lenLabel.Text = $"Längd: {CleanToken(tokenField.Text?.ToString()).Length} tecken";
 
-        var save = new Button("Spara & verifiera");
+        // Läser urklippet direkt i stället för tangent-för-tangent-klistring, som
+        // kan tappa tecken i dolda fält (så trunkerade tokens uppstår).
+        var paste = new Button("Klistra in från urklipp") { X = 1, Y = 7 };
+        paste.Clicked += () =>
+        {
+            if (!Clipboard.TryGetClipboardData(out var clip) || string.IsNullOrWhiteSpace(clip))
+            {
+                MessageBox.ErrorQuery("Urklipp",
+                    "Urklippet är tomt eller kan inte läsas.\n(Wayland kräver wl-clipboard, X11 xclip/xsel.)", "OK");
+                return;
+            }
+            var cleaned = CleanToken(clip);
+            tokenField.Text = cleaned;
+            lenLabel.Text = $"Längd: {cleaned.Length} tecken";
+        };
+        dlg.Add(paste);
+
+        dlg.Add(new Label("Skapa token på id.atlassian.com ▸ Security ▸ API tokens.\nIngen PIN/kod behövs – Jiras svar visas direkt här.\nLagras i systemets nyckelvalv (Secret Service/KWallet).")
+        { X = 1, Y = 9, Width = Dim.Fill(2), Height = 3 });
+
+        var save = new Button("Aktivera");
         save.Clicked += () =>
         {
             var user = (userField.Text?.ToString() ?? "").Trim();
-            var token = (tokenField.Text?.ToString() ?? "").Trim();
+            var token = CleanToken(tokenField.Text?.ToString());
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(token))
             {
                 MessageBox.ErrorQuery("Saknas", "Fyll i både användare och token.", "OK");
                 return;
             }
+
+            // Verifiera mot Jira INNAN något sparas, med användaren från fältet.
+            var probeCfg = new JiraSettings { BaseUrl = _settings.Jira.BaseUrl, Username = user };
+            var (ok, msg) = RunWithProgress("Aktiverar", "Kontrollerar token mot Jira...", async () =>
+            {
+                using var logger = new FileLogger(_settings);
+                return await new JiraService(probeCfg, token, logger).TestConnectionAsync();
+            });
+
+            if (!ok)
+            {
+                var choice = MessageBox.ErrorQuery("Token avvisad av Jira",
+                    $"{msg}\n\nKontrollera att HELA token kom med (se längden i dialogen)\noch att den inte är utgången eller återkallad.", "Ändra", "Spara ändå");
+                if (choice != 1) return; // tillbaka till dialogen för rättning
+            }
+
             var where = _credentials.SaveToken(user, token);
             if (!string.Equals(_settings.Jira.Username, user, StringComparison.OrdinalIgnoreCase))
             {
                 _settings.Jira.Username = user;
                 _configService.Save(_settings);
             }
-            AppendLog($"Token sparad i: {where} (längd {token.Length}) – verifierar mot Jira...");
+            AppendLog($"Token aktiverad ({(ok ? "verifierad: " + msg : "EJ verifierad")}) – sparad i: {where} (längd {token.Length}).");
+            if (ok) MessageBox.Query("Token aktiverad", $"{msg}\nSparad i: {where}.", "OK");
             Application.RequestStop();
-
-            // Auto-verifiera så att t.ex. en avklippt token fångas direkt.
-            Task.Run(async () =>
-            {
-                using var logger = new FileLogger(_settings);
-                var jira = new JiraService(_settings.Jira, token, logger);
-                var (ok, msg) = await jira.TestConnectionAsync();
-                Application.MainLoop.Invoke(() =>
-                {
-                    AppendLog($"Verifiering: {(ok ? "OK" : "MISSLYCKADES")} – {msg}");
-                    if (ok) MessageBox.Query("Token verifierad", msg, "OK");
-                    else MessageBox.ErrorQuery("Token avvisad av Jira",
-                        $"{msg}\n\nKontrollera att HELA token kopierades (inget tecken saknas) och att den inte är utgången.", "OK");
-                });
-            });
         };
         var cancel = new Button("Avbryt");
         cancel.Clicked += () => Application.RequestStop();
@@ -589,6 +614,10 @@ public static class TuiApp
         dlg.AddButton(cancel);
         Application.Run(dlg);
     }
+
+    /// <summary>Rensar inklistrad token: tar bort all whitespace (radbrytningar och mellanslag som följer med urklipp).</summary>
+    private static string CleanToken(string? raw)
+        => string.IsNullOrEmpty(raw) ? "" : string.Concat(raw.Where(c => !char.IsWhiteSpace(c)));
 
     private static void AboutDialog()
         => MessageBox.Query("Om", $"Systematiq Time Reporter v{Cli.HelpText.Version}\nTidsrapportering till Jira + Kleer från CSV.\n\nTema: {_settings.Theme}\nInställningar: {_configService.SettingsPath}", "OK");

@@ -32,6 +32,55 @@ public class JiraService
         req.Headers.Authorization = new AuthenticationHeaderValue("Basic", auth);
     }
 
+    // Upplöst API-bas: antingen site-URL:en (klassisk token) eller
+    // api.atlassian.com/ex/jira/{cloudId} (scopad token). Cache:as per instans.
+    private string? _apiBase;
+
+    /// <summary>
+    /// Atlassians scopade API-tokens ("API token with scopes") ger 401 mot
+    /// *.atlassian.net och fungerar bara via gatewayn api.atlassian.com/ex/jira/{cloudId}.
+    /// Vi provar därför site-URL:en först och faller tillbaka på gatewayn vid 401.
+    /// </summary>
+    private async Task<string> GetApiBaseAsync()
+    {
+        if (_apiBase != null) return _apiBase;
+        var site = _cfg.BaseUrl.TrimEnd('/');
+
+        using (var probe = new HttpRequestMessage(HttpMethod.Get, $"{site}/rest/api/3/myself"))
+        {
+            AddAuth(probe);
+            using var res = await _http.SendAsync(probe);
+            if (res.StatusCode != System.Net.HttpStatusCode.Unauthorized)
+                return _apiBase = site;
+        }
+
+        var cloudId = await GetCloudIdAsync(site);
+        if (string.IsNullOrEmpty(cloudId))
+        {
+            _log.Warn("401 mot site-URL:en och cloudId kunde inte hämtas – fortsätter mot site-URL:en.");
+            return _apiBase = site;
+        }
+        _log.Info($"Token accepteras inte av {site} (troligen scopad token) – använder https://api.atlassian.com/ex/jira/{cloudId}");
+        return _apiBase = $"https://api.atlassian.com/ex/jira/{cloudId}";
+    }
+
+    /// <summary>Hämtar sajtens cloudId via den öppna endpointen /_edge/tenant_info.</summary>
+    private async Task<string> GetCloudIdAsync(string site)
+    {
+        try
+        {
+            using var res = await _http.GetAsync($"{site}/_edge/tenant_info");
+            if (!res.IsSuccessStatusCode) return "";
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+            return doc.RootElement.TryGetProperty("cloudId", out var c) ? c.GetString() ?? "" : "";
+        }
+        catch (Exception ex)
+        {
+            _log.Warn($"Kunde inte hämta cloudId: {ex.Message}");
+            return "";
+        }
+    }
+
     // Jira-projektnyckel: börjar med bokstav, följt av bokstäver/siffror (t.ex. CA, KP, INTOP,
     // CLIENTOP). Tillåter upp till 15 tecken i nyckeln så långa nycklar som CLIENTOP fångas.
     private static readonly Regex TicketRegex = new(@"\b[A-Z][A-Z0-9]{1,14}-\d{1,6}\b", RegexOptions.IgnoreCase);
@@ -52,7 +101,8 @@ public class JiraService
         _log.Info($"Testar Jira-anslutning mot {_cfg.BaseUrl} som '{_cfg.Username}' (token: {masked})");
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"{_cfg.BaseUrl}/rest/api/3/myself");
+            var apiBase = await GetApiBaseAsync();
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{apiBase}/rest/api/3/myself");
             AddAuth(req);
             using var res = await _http.SendAsync(req);
             var body = await res.Content.ReadAsStringAsync();
@@ -64,6 +114,8 @@ public class JiraService
                 return (true, $"Inloggad som {name}");
             }
             _log.Error($"Jira-anslutning misslyckades: HTTP {(int)res.StatusCode} – {body}");
+            if ((int)res.StatusCode == 401)
+                return (false, $"HTTP 401: {body}\nTips: kontrollera att token inte är utgången/återkallad, och att den skapats för rätt konto ({_cfg.Username}). Scopade tokens kräver scopen read:jira-user, read:jira-work och write:jira-work.");
             return (false, $"HTTP {(int)res.StatusCode}: {body}");
         }
         catch (Exception ex)
@@ -85,7 +137,7 @@ public class JiraService
                 _ => "timetracking",
             };
 
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"{_cfg.BaseUrl}/rest/api/2/issue/{ticket}?fields={field}");
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{await GetApiBaseAsync()}/rest/api/2/issue/{ticket}?fields={field}");
             AddAuth(req);
             using var res = await _http.SendAsync(req);
             if (!res.IsSuccessStatusCode) return 0;
@@ -141,7 +193,7 @@ public class JiraService
         {
             var started = date.ToDateTime(new TimeOnly(12, 0)).ToString("yyyy-MM-ddTHH:mm:ss.fff+0000");
             var payload = new { timeSpentSeconds = seconds, comment, started };
-            using var req = new HttpRequestMessage(HttpMethod.Post, $"{_cfg.BaseUrl}/rest/api/2/issue/{ticket}/worklog")
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{await GetApiBaseAsync()}/rest/api/2/issue/{ticket}/worklog")
             {
                 Content = JsonContent(payload)
             };
@@ -163,7 +215,7 @@ public class JiraService
         if (string.IsNullOrWhiteSpace(comment)) return true;
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Post, $"{_cfg.BaseUrl}/rest/api/2/issue/{ticket}/comment")
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{await GetApiBaseAsync()}/rest/api/2/issue/{ticket}/comment")
             {
                 Content = JsonContent(new { body = comment })
             };
@@ -187,7 +239,7 @@ public class JiraService
     {
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"{_cfg.BaseUrl}/rest/api/3/myself");
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{await GetApiBaseAsync()}/rest/api/3/myself");
             AddAuth(req);
             using var res = await _http.SendAsync(req);
             if (!res.IsSuccessStatusCode) return "";
@@ -204,7 +256,7 @@ public class JiraService
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get,
-                $"{_cfg.BaseUrl}/rest/api/3/project/search?action=create&expand=issueTypes&maxResults=50&orderBy=key");
+                $"{await GetApiBaseAsync()}/rest/api/3/project/search?action=create&expand=issueTypes&maxResults=50&orderBy=key");
             AddAuth(req);
             using var res = await _http.SendAsync(req);
             if (!res.IsSuccessStatusCode)
@@ -245,7 +297,7 @@ public class JiraService
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get,
-                $"{_cfg.BaseUrl}/rest/api/2/user/assignable/search?project={Uri.EscapeDataString(projectKey)}&maxResults=50");
+                $"{await GetApiBaseAsync()}/rest/api/2/user/assignable/search?project={Uri.EscapeDataString(projectKey)}&maxResults=50");
             AddAuth(req);
             using var res = await _http.SendAsync(req);
             if (!res.IsSuccessStatusCode) { _log.Warn($"Assignable users misslyckades: HTTP {(int)res.StatusCode}"); return list; }
@@ -270,7 +322,7 @@ public class JiraService
         var list = new List<JiraIssueRef>();
         try
         {
-            var url = $"{_cfg.BaseUrl}/rest/api/3/search/jql?jql={Uri.EscapeDataString(jql)}"
+            var url = $"{await GetApiBaseAsync()}/rest/api/3/search/jql?jql={Uri.EscapeDataString(jql)}"
                       + $"&fields=summary,status,assignee&maxResults={max}";
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             AddAuth(req);
@@ -319,7 +371,7 @@ public class JiraService
             if (!string.IsNullOrWhiteSpace(parentKey))
                 fields["parent"] = new Dictionary<string, object> { ["key"] = parentKey! };
 
-            using var req = new HttpRequestMessage(HttpMethod.Post, $"{_cfg.BaseUrl}/rest/api/2/issue")
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{await GetApiBaseAsync()}/rest/api/2/issue")
             {
                 Content = JsonContent(new Dictionary<string, object> { ["fields"] = fields })
             };
@@ -348,7 +400,7 @@ public class JiraService
     {
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Put, $"{_cfg.BaseUrl}/rest/api/2/issue/{ticket}")
+            using var req = new HttpRequestMessage(HttpMethod.Put, $"{await GetApiBaseAsync()}/rest/api/2/issue/{ticket}")
             {
                 Content = JsonContent(payload)
             };
